@@ -1,0 +1,54 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Generate platform folders
+        run: flutter create . --platforms=android,web --project-name steward_guide --org com.sami.steward
+      - run: flutter pub get
+      - name: Build release APK
+        run: flutter build apk --release
+      - name: Build web
+        run: flutter build web --release
+      - name: Screenshots of the web build
+        run: |
+          pip install playwright
+          (cd build/web && python3 -m http.server 8099 >/dev/null 2>&1 &)
+          sleep 2
+          mkdir -p shots
+          python3 tools/shot.py
+      - name: Name the APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk steward-guide.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: steward-guide-apk
+          path: steward-guide.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Steward guide v0.1.${{ github.run_number }}
+          make_latest: true
+          files: |
+            steward-guide.apk
+            shots/*.png
